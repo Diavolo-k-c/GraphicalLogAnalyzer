@@ -1,4 +1,3 @@
-# LogAnalyzer/gui/app.py
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -12,19 +11,25 @@ class LogAnalyzerApp(tk.Tk):
         super().__init__()
         self.title("Graphical Log Analyzer")
         self.geometry("1100x750")
+
         self.bg_color = "#E0E7FF"
         self.configure(bg=self.bg_color)
+
         self.style = ttk.Style(self)
         self.style.theme_use("clam")
         self.style.configure(".", background=self.bg_color, foreground="#000000", font=("Segoe UI", 10))
+
         self.style.configure("TLabelframe", background=self.bg_color, bordercolor="#A5B4FC", relief="solid",
                              borderwidth=2)
         self.style.configure("TLabelframe.Label", background=self.bg_color, foreground="#000000",
                              font=("Segoe UI", 11, "bold"))
+
         self.style.configure("TLabel", background=self.bg_color, foreground="#000000")
+
         self.style.configure("TEntry", fieldbackground="#FFFFFF", foreground="#000000", bordercolor="#A5B4FC",
                              padding=6)
         self.style.map("TEntry", fieldbackground=[("focus", "#FFFFFF")])
+
         self.style.configure("TButton",
                              background="#F1F5F9",
                              foreground="#000000",
@@ -34,15 +39,17 @@ class LogAnalyzerApp(tk.Tk):
         self.style.map("TButton",
                        background=[("active", "#E2E8F0")],
                        bordercolor=[("active", "#94A3B8")])
+
         self.style.configure("Accent.TButton",
                              background="#008000",
-                             foreground="#FFFFFF",
+                             foreground="#FFFFFF", 
                              bordercolor="#008000",
                              font=("Segoe UI", 10, "bold"))
         self.style.map("Accent.TButton",
                        background=[("active", "#006400")],
                        foreground=[("active", "#FFFFFF")],
                        bordercolor=[("active", "#006400")])
+
         self.style.configure("Treeview",
                              background="#FFFFFF",
                              fieldbackground="#FFFFFF",
@@ -55,9 +62,11 @@ class LogAnalyzerApp(tk.Tk):
                              font=("Segoe UI", 10, "bold"),
                              padding=5)
         self.style.map("Treeview.Heading", background=[("active", "#C7D2FE")])
+
         self.style.map("Treeview",
                        background=[("selected", "#C7D2FE")],
                        foreground=[("selected", "#000000")])
+
         self.style.configure("Vertical.TScrollbar", background="#CBD5E1", bordercolor=self.bg_color,
                              arrowcolor="#000000")
         self.style.map("Vertical.TScrollbar", background=[("active", "#94A3B8")])
@@ -74,6 +83,7 @@ class LogAnalyzerApp(tk.Tk):
     def _build_ui(self):
         main_frame = ttk.Frame(self, padding=20)
         main_frame.pack(fill=tk.BOTH, expand=True)
+
         search_frame = ttk.LabelFrame(main_frame, text=" ПОИСК В ЛОГАХ ", padding=15)
         search_frame.pack(fill=tk.X, pady=(0, 20))
         grid_frame = ttk.Frame(search_frame)
@@ -111,6 +121,7 @@ class LogAnalyzerApp(tk.Tk):
         self.results_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.paned.add(results_frame, weight=3)
+
         sessions_frame = ttk.Frame(self.paned)
         sessions_container = tk.Frame(sessions_frame, relief="solid", borderwidth=1)
         sessions_container.pack(fill=tk.BOTH, expand=True)
