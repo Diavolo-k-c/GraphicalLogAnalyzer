@@ -86,19 +86,15 @@ class LogAnalyzerApp(tk.Tk):
 
         search_frame = ttk.LabelFrame(main_frame, text=" ПОИСК В ЛОГАХ ", padding=15)
         search_frame.pack(fill=tk.X, pady=(0, 20))
-
         grid_frame = ttk.Frame(search_frame)
         grid_frame.pack(anchor="center")
-
         ttk.Label(grid_frame, text="Путь к файлу/папке:").grid(row=0, column=0, sticky="w", pady=8)
         self.path_var = tk.StringVar()
         ttk.Entry(grid_frame, textvariable=self.path_var, width=70).grid(row=0, column=1, padx=15, pady=8)
         ttk.Button(grid_frame, text="Обзор...", command=self._pick_path).grid(row=0, column=2, pady=8)
-
         ttk.Label(grid_frame, text="Текст для поиска:").grid(row=1, column=0, sticky="w", pady=8)
         self.text_var = tk.StringVar()
         ttk.Entry(grid_frame, textvariable=self.text_var, width=70).grid(row=1, column=1, padx=15, pady=8)
-
         btn_frame = ttk.Frame(grid_frame)
         btn_frame.grid(row=1, column=2, sticky="e")
         ttk.Button(btn_frame, text="Искать", style="Accent.TButton", command=self._on_search).pack(side=tk.LEFT,
@@ -111,7 +107,6 @@ class LogAnalyzerApp(tk.Tk):
         results_frame = ttk.Frame(self.paned)
         results_container = tk.Frame(results_frame, relief="solid", borderwidth=1)
         results_container.pack(fill=tk.BOTH, expand=True)
-
         self.results_tree = ttk.Treeview(
             results_container, columns=("file", "time", "context"), show="headings"
         )
@@ -121,18 +116,15 @@ class LogAnalyzerApp(tk.Tk):
         self.results_tree.column("file", width=200)
         self.results_tree.column("time", width=180)
         self.results_tree.column("context", width=600)
-
         scrollbar = ttk.Scrollbar(results_container, orient=tk.VERTICAL, command=self.results_tree.yview)
         self.results_tree.configure(yscroll=scrollbar.set)
         self.results_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-
         self.paned.add(results_frame, weight=3)
 
         sessions_frame = ttk.Frame(self.paned)
         sessions_container = tk.Frame(sessions_frame, relief="solid", borderwidth=1)
         sessions_container.pack(fill=tk.BOTH, expand=True)
-
         self.sessions_tree = ttk.Treeview(
             sessions_container, columns=("id", "text", "path", "created"), show="headings"
         )
@@ -215,12 +207,14 @@ class LogAnalyzerApp(tk.Tk):
         if not sel:
             return
         session_id = int(self.sessions_tree.item(sel[0], "values")[0])
+
         results = self.db.fetch_results(session_id)
+
         self.results_tree.delete(*self.results_tree.get_children())
         for r in results:
             self.results_tree.insert(
                 "", tk.END,
-                values=(r["file_name"], r["log_time"], r["context"]),
+                values=(r["file"], r["time"], r["context"]),
             )
         self.status.set(f"Загружена сессия #{session_id}: {len(results)} записей")
 
