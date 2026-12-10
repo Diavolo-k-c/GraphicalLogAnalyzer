@@ -24,5 +24,5 @@
 
 ### 1. Клонирование репозитория
 ```bash
-git clone https://github.com/ваш-username/GraphicalLogAnalyzer.git
+git clone https://github.com/Diavolo-k-c/GraphicalLogAnalyzer.git
 cd GraphicalLogAnalyzer
