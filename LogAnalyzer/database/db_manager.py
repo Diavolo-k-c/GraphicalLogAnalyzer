@@ -1,84 +1,75 @@
-import pyodbc
-from .config import DB_CONFIG
-from .models import SCHEMA_SQL
+import sqlite3
+from datetime import datetime
+import os
 
 
 class DBManager:
-    def __init__(self, config: dict = None):
-        self.config = config or DB_CONFIG
+    def __init__(self, db_path: str = "logs.db"):
+        self.db_path = db_path
         self._init_schema()
 
     def _connect(self):
-        conn_str = (
-            f"DRIVER={{{self.config['driver']}}};"
-            f"SERVER={self.config['server']};"
-            f"DATABASE={self.config['database']};"
-            "Trusted_Connection=yes;"
-            "TrustServerCertificate=yes;"
-        )
-        return pyodbc.connect(conn_str)
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
 
     def _init_schema(self):
         with self._connect() as conn:
-            with conn.cursor() as cur:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS analyses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    path TEXT NOT NULL,
+                    search_text TEXT NOT NULL,
+                    created_at TEXT
+                );
 
-                for statement in SCHEMA_SQL.split(";"):
-                    if statement.strip():
-                        try:
-                            cur.execute(statement)
-                        except pyodbc.ProgrammingError:
-                            pass
-                conn.commit()
+                CREATE TABLE IF NOT EXISTS results (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    analysis_id INTEGER NOT NULL,
+                    file TEXT,
+                    time TEXT,
+                    context TEXT,
+                    FOREIGN KEY (analysis_id)
+                        REFERENCES analyses(id) ON DELETE CASCADE
+                );
+            """)
 
     def ping(self) -> bool:
         try:
             with self._connect() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT 1;")
+                conn.execute("SELECT 1")
             return True
-        except Exception as e:
-            print(f"Ошибка подключения: {e}")
+        except Exception:
             return False
 
     def save_results(self, path: str, search_text: str, results: list) -> int:
         with self._connect() as conn:
-            with conn.cursor() as cur:
+            cur = conn.execute(
+                "INSERT INTO analyses (path, search_text, created_at) VALUES (?, ?, ?)",
+                (path, search_text, datetime.now().isoformat(sep=" ", timespec="seconds")),
+            )
+            analysis_id = cur.lastrowid
 
-                cur.execute(
-                    "INSERT INTO search_sessions (search_text, path) "
-                    "OUTPUT INSERTED.id "
-                    "VALUES (?, ?);",
-                    (search_text, path),
+            for r in results:
+                conn.execute(
+                    "INSERT INTO results (analysis_id, file, time, context) VALUES (?, ?, ?, ?)",
+                    (analysis_id, r["file"], str(r["time"]), r["context"]),
                 )
-                session_id = cur.fetchone()[0]
+        return analysis_id
 
-                for r in results:
-                    cur.execute(
-                        "INSERT INTO search_results "
-                        "(session_id, file_name, log_time, context) "
-                        "VALUES (?, ?, ?, ?);",
-                        (session_id, r["file"], r["time"], r["context"]),
-                    )
-                conn.commit()
-        return session_id
-
-    def fetch_results(self, session_id: int) -> list:
+    def fetch_results(self, analysis_id: int) -> list:
         with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT file_name, log_time, context "
-                    "FROM search_results WHERE session_id = ? ORDER BY log_time;",
-                    (session_id,),
-                )
-                columns = [column[0] for column in cur.description]
-                return [dict(zip(columns, row)) for row in cur.fetchall()]
+            cur = conn.execute(
+                "SELECT file, time, context FROM results WHERE analysis_id = ? ORDER BY time",
+                (analysis_id,),
+            )
+
+            return [dict(row) for row in cur.fetchall()]
 
     def fetch_sessions(self) -> list:
         with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT id, search_text, path, created_at "
-                    "FROM search_sessions ORDER BY created_at DESC;"
-                )
-                columns = [column[0] for column in cur.description]
-                return [dict(zip(columns, row)) for row in cur.fetchall()]
+            cur = conn.execute(
+                "SELECT id, search_text, path, created_at FROM analyses ORDER BY created_at DESC"
+            )
+            return [dict(row) for row in cur.fetchall()]

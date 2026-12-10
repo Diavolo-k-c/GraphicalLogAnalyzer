@@ -196,12 +196,14 @@ class LogAnalyzerApp(tk.Tk):
         if not sel:
             return
         session_id = int(self.sessions_tree.item(sel[0], "values")[0])
+
         results = self.db.fetch_results(session_id)
+
         self.results_tree.delete(*self.results_tree.get_children())
         for r in results:
             self.results_tree.insert(
                 "", tk.END,
-                values=(r["file_name"], r["log_time"], r["context"]),
+                values=(r["file"], r["time"], r["context"]),
             )
         self.status.set(f"Загружена сессия #{session_id}: {len(results)} записей")
 
