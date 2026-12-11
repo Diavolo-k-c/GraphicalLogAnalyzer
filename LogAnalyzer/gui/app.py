@@ -73,7 +73,7 @@ class LogAnalyzerApp(tk.Tk):
 
         self.db = DBManager()
         if not self.db.ping():
-            messagebox.showerror("Ошибка БД", "Не удалось подключиться к MS SQL Server.\n"
+            messagebox.showerror("Ошибка БД", "Не удалось подключиться к базе данных.\n"
                                               "Проверьте настройки подключения.")
             self.destroy()
             return
