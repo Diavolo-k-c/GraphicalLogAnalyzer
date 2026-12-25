@@ -4,6 +4,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from ..analyzer import LogAnalyzer
 from ..database.db_manager import DBManager
+from ..excel_export import export_to_excel
 
 
 class LogAnalyzerApp(tk.Tk):
@@ -78,6 +79,8 @@ class LogAnalyzerApp(tk.Tk):
             self.destroy()
             return
 
+        self.current_results = []  # находки, которые сейчас в таблице
+
         self._build_ui()
 
     def _build_ui(self):
@@ -101,6 +104,10 @@ class LogAnalyzerApp(tk.Tk):
                                                                                                    padx=(0, 8))
         ttk.Button(btn_frame, text="Загрузить сессии", command=self._on_load_sessions).pack(side=tk.LEFT)
 
+        tools_frame = ttk.Frame(main_frame)
+        tools_frame.pack(fill=tk.X, pady=(0, 10))
+        ttk.Button(tools_frame, text="Экспорт в Excel", command=self._on_export).pack(side=tk.LEFT, padx=(0, 8))
+
         self.paned = ttk.PanedWindow(main_frame, orient=tk.VERTICAL)
         self.paned.pack(fill=tk.BOTH, expand=True)
 
@@ -108,7 +115,7 @@ class LogAnalyzerApp(tk.Tk):
         results_container = tk.Frame(results_frame, relief="solid", borderwidth=1)
         results_container.pack(fill=tk.BOTH, expand=True)
         self.results_tree = ttk.Treeview(
-            results_container, columns=("file", "time", "context"), show="headings"
+            results_container, columns=("file", "time", "context"), show="headings", height=6
         )
         self.results_tree.heading("file", text="Файл")
         self.results_tree.heading("time", text="Время")
@@ -126,7 +133,7 @@ class LogAnalyzerApp(tk.Tk):
         sessions_container = tk.Frame(sessions_frame, relief="solid", borderwidth=1)
         sessions_container.pack(fill=tk.BOTH, expand=True)
         self.sessions_tree = ttk.Treeview(
-            sessions_container, columns=("id", "text", "path", "created"), show="headings"
+            sessions_container, columns=("id", "text", "path", "created"), show="headings", height=5
         )
         for c, h, w in [("id", "ID", 60), ("text", "Текст", 200),
                         ("path", "Путь", 400), ("created", "Создана", 180)]:
@@ -166,26 +173,25 @@ class LogAnalyzerApp(tk.Tk):
         try:
             analyzer = LogAnalyzer(path, text)
             results = analyzer.run()
-
-            session_id = None
+            message = f"Найдено: {len(results)}"
             if results:
                 session_id = self.db.save_results(path, text, results)
+                message += f" | Сохранено в сессию #{session_id}"
 
-            self.after(0, self._fill_results, results, session_id)
+            self.after(0, self._fill_results, results, message)
         except Exception as e:
-            self.after(0, lambda: messagebox.showerror("Ошибка", str(e)))
+            error_text = str(e)
+            self.after(0, lambda: messagebox.showerror("Ошибка", error_text))
             self.after(0, self.status.set, "Ошибка при поиске")
 
-    def _fill_results(self, results, session_id):
+    def _fill_results(self, results, message):
+        self.current_results = results
         self.results_tree.delete(*self.results_tree.get_children())
         for r in results:
             self.results_tree.insert(
                 "", tk.END, values=(r["file"], r["time"], r["context"])
             )
-        self.status.set(
-            f"Найдено: {len(results)}"
-            + (f" | Сохранено в сессию #{session_id}" if session_id else "")
-        )
+        self.status.set(message)
         if not results:
             messagebox.showinfo("Результат", "Текст не найден ни в одном файле.")
 
@@ -209,14 +215,25 @@ class LogAnalyzerApp(tk.Tk):
         session_id = int(self.sessions_tree.item(sel[0], "values")[0])
 
         results = self.db.fetch_results(session_id)
+        self._fill_results(results, f"Загружена сессия #{session_id}: {len(results)} записей")
 
-        self.results_tree.delete(*self.results_tree.get_children())
-        for r in results:
-            self.results_tree.insert(
-                "", tk.END,
-                values=(r["file"], r["time"], r["context"]),
-            )
-        self.status.set(f"Загружена сессия #{session_id}: {len(results)} записей")
+    # кнопка «Экспорт в Excel»
+    def _on_export(self):
+        if not self.current_results:
+            messagebox.showwarning("Внимание", "Сначала найдите что-нибудь или выберите поиск из истории.")
+            return
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")], initialfile="Результаты поиска"
+        )
+        if not file_path:
+            return
+        try:
+            export_to_excel(self.current_results, file_path)
+            self.status.set(f"Сохранено в Excel: {file_path}")
+        except ImportError:
+            messagebox.showerror("Excel", "Не установлен openpyxl.\nВыполните команду: py -m pip install openpyxl")
+        except OSError:
+            messagebox.showerror("Excel", "Не удалось сохранить файл. Возможно, он открыт в Excel.")
 
 
 def run():
