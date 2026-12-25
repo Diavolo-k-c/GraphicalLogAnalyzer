@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 class DBManager:
@@ -86,3 +86,13 @@ class DBManager:
     def delete_session(self, analysis_id: int):
         with self._connect() as conn:
             conn.execute("DELETE FROM analyses WHERE id = ?", (analysis_id,))
+
+    # достаём поиски, которые старше указанного числа дней
+    def fetch_old_sessions(self, days: int) -> list:
+        border = datetime.now() - timedelta(days=days)
+        with self._connect() as conn:
+            cur = conn.execute(
+                "SELECT id, search_text, path, created_at FROM analyses WHERE created_at < ?",
+                (border.isoformat(sep=" ", timespec="seconds"),),
+            )
+            return [dict(row) for row in cur.fetchall()]

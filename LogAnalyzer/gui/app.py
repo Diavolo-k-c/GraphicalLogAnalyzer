@@ -8,6 +8,9 @@ from ..archiver import ARCHIVE_FOLDER, archive_session
 from ..database.db_manager import DBManager
 from ..excel_export import export_to_excel
 
+# через сколько дней старый поиск уходит в архив и удаляется
+DAYS_KEEP = 30
+
 
 class LogAnalyzerApp(tk.Tk):
     def __init__(self):
@@ -84,6 +87,7 @@ class LogAnalyzerApp(tk.Tk):
         self.current_results = []  # находки, которые сейчас в таблице
 
         self._build_ui()
+        self._auto_delete()
 
     def _build_ui(self):
         main_frame = ttk.Frame(self, padding=20)
@@ -276,6 +280,18 @@ class LogAnalyzerApp(tk.Tk):
         if messagebox.askyesno("Удаление", f"Удалить поиск #{session_id} без архива?"):
             self.db.delete_session(session_id)
             self._refresh(f"Поиск #{session_id} удалён")
+
+    # при запуске старые поиски сохраняем в архив и удаляем из базы
+    def _auto_delete(self):
+        try:
+            old_sessions = self.db.fetch_old_sessions(DAYS_KEEP)
+            for s in old_sessions:
+                archive_session(s, self.db.fetch_results(s["id"]))
+                self.db.delete_session(s["id"])
+            if old_sessions:
+                self.status.set(f"Автоудаление: {len(old_sessions)} старых поисков убрано в архив")
+        except Exception as e:
+            messagebox.showerror("Автоудаление", str(e))
 
 
 def run():
