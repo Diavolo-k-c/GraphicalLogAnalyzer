@@ -12,7 +12,7 @@ class LogAnalyzer:
         try:
             with open(path, "r", encoding="utf-8") as f:
                 return f.read()
-        except (PermissionError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError):
             return ""
 
     @staticmethod
@@ -64,7 +64,9 @@ class LogAnalyzer:
         else:
             for root, _, filenames in os.walk(self.path):
                 for name in filenames:
-                    files_path.append(os.path.join(root, name))
+                    # в папке берём только логи, а не видео, картинки и т.д.
+                    if name.lower().endswith((".log", ".txt")):
+                        files_path.append(os.path.join(root, name))
         return files_path
 
     def run(self) -> list:

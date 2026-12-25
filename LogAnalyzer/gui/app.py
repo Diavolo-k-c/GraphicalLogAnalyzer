@@ -8,6 +8,7 @@ from ..archiver import ARCHIVE_FOLDER, archive_session
 from ..database.db_manager import DBManager
 from ..excel_export import export_to_excel
 from ..file_hash import get_files_hash
+from ..log_finder import find_logs
 
 # через сколько дней старый поиск уходит в архив и удаляется
 DAYS_KEEP = 30
@@ -101,15 +102,30 @@ class LogAnalyzerApp(tk.Tk):
         ttk.Label(grid_frame, text="Путь к файлу/папке:").grid(row=0, column=0, sticky="w", pady=8)
         self.path_var = tk.StringVar()
         ttk.Entry(grid_frame, textvariable=self.path_var, width=70).grid(row=0, column=1, padx=15, pady=8)
-        ttk.Button(grid_frame, text="Обзор...", command=self._pick_path).grid(row=0, column=2, pady=8)
+        # если рядом с программой есть папка logs, сразу подставляем её
+        if os.path.isdir("logs"):
+            self.path_var.set(os.path.abspath("logs"))
+        path_frame = ttk.Frame(grid_frame)
+        path_frame.grid(row=0, column=2, sticky="w")
+        ttk.Button(path_frame, text="Файл...", command=self._pick_file).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(path_frame, text="Папка...", command=self._pick_folder).pack(side=tk.LEFT)
         ttk.Label(grid_frame, text="Текст для поиска:").grid(row=1, column=0, sticky="w", pady=8)
         self.text_var = tk.StringVar()
         ttk.Entry(grid_frame, textvariable=self.text_var, width=70).grid(row=1, column=1, padx=15, pady=8)
         btn_frame = ttk.Frame(grid_frame)
-        btn_frame.grid(row=1, column=2, sticky="e")
+        btn_frame.grid(row=1, column=2, sticky="w")
         ttk.Button(btn_frame, text="Искать", style="Accent.TButton", command=self._on_search).pack(side=tk.LEFT,
                                                                                                    padx=(0, 8))
         ttk.Button(btn_frame, text="Загрузить сессии", command=self._on_load_sessions).pack(side=tk.LEFT)
+
+        # простые кнопки: ничего вводить не нужно
+        ttk.Label(grid_frame, text="Быстрый поиск:").grid(row=2, column=0, sticky="w", pady=8)
+        easy_frame = ttk.Frame(grid_frame)
+        easy_frame.grid(row=2, column=1, sticky="w", padx=15, pady=8)
+        self.find_button = ttk.Button(easy_frame, text="Найти логи", command=self._on_find_logs)
+        self.find_button.pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(easy_frame, text="Ошибки", command=lambda: self._quick_search("ERROR")).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(easy_frame, text="Предупреждения", command=lambda: self._quick_search("WARN")).pack(side=tk.LEFT)
 
         tools_frame = ttk.Frame(main_frame)
         tools_frame.pack(fill=tk.X, pady=(0, 10))
@@ -163,16 +179,84 @@ class LogAnalyzerApp(tk.Tk):
                               font=("Segoe UI", 9, "bold"), anchor="w", padx=15, pady=6)
         status_bar.pack(fill=tk.X, side=tk.BOTTOM)
 
-    def _pick_path(self):
-        p = filedialog.askopenfilename() or filedialog.askdirectory()
+    def _pick_file(self):
+        p = filedialog.askopenfilename(filetypes=[("Логи", "*.log"), ("Все файлы", "*.*")])
         if p:
             self.path_var.set(p)
+
+    def _pick_folder(self):
+        p = filedialog.askdirectory()
+        if p:
+            self.path_var.set(p)
+
+    # кнопки «Ошибки» и «Предупреждения»: слово подставляется само
+    def _quick_search(self, text):
+        self.text_var.set(text)
+        self._on_search()
+
+    # кнопка «Найти логи»: ищем в отдельном потоке, чтобы окно не зависло
+    def _on_find_logs(self):
+        self.find_button.config(state="disabled")
+        self.status.set("Ищу логи на компьютере... Пожалуйста, подождите.")
+        threading.Thread(target=self._do_find_logs, daemon=True).start()
+
+    def _do_find_logs(self):
+        try:
+            logs = find_logs()
+        except Exception:
+            logs = []
+        self.after(0, self._show_logs, logs)
+
+    # показываем найденные логи в отдельном окне
+    def _show_logs(self, logs):
+        self.find_button.config(state="normal")
+        self.status.set(f"Найдено логов: {len(logs)}")
+        if not logs:
+            messagebox.showinfo("Логи", "Логи не найдены. Выберите файл или папку сами.")
+            return
+
+        window = tk.Toplevel(self)
+        window.title("Найденные логи")
+        window.geometry("800x400")
+        window.configure(bg=self.bg_color)
+        window.transient(self)
+        ttk.Label(window, text="Выберите лог и нажмите кнопку внизу:").pack(anchor="w", padx=15, pady=10)
+
+        buttons = ttk.Frame(window)
+        buttons.pack(side=tk.BOTTOM, pady=10)
+
+        table = ttk.Treeview(window, columns=("name", "folder"), show="headings")
+        table.heading("name", text="Файл")
+        table.heading("folder", text="Папка")
+        table.column("name", width=250)
+        table.column("folder", width=500)
+        for path in logs:
+            table.insert("", tk.END, values=(os.path.basename(path), os.path.dirname(path)))
+        table.selection_set(table.get_children()[0])
+        scrollbar = ttk.Scrollbar(window, orient=tk.VERTICAL, command=table.yview)
+        table.configure(yscroll=scrollbar.set)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, 15))
+        table.pack(fill=tk.BOTH, expand=True, padx=(15, 0))
+
+        def choose(whole_folder):
+            sel = table.selection()
+            if not sel:
+                return
+            path = logs[table.index(sel[0])]
+            if whole_folder:
+                path = os.path.dirname(path)
+            self.path_var.set(path)
+            self.status.set("Лог выбран. Теперь нажмите «Ошибки» или «Предупреждения».")
+            window.destroy()
+
+        ttk.Button(buttons, text="Выбрать этот файл", command=lambda: choose(False)).pack(side=tk.LEFT, padx=5)
+        ttk.Button(buttons, text="Выбрать всю папку", command=lambda: choose(True)).pack(side=tk.LEFT, padx=5)
 
     def _on_search(self):
         path = self.path_var.get().strip()
         text = self.text_var.get().strip()
         if not path or not text:
-            messagebox.showwarning("Внимание", "Укажите путь и текст поиска.")
+            messagebox.showwarning("Внимание", "Укажите путь и текст поиска.\nЕсли не знаете, где логи, нажмите «Найти логи».")
             return
 
         self.status.set("Идет поиск... Пожалуйста, подождите.")
