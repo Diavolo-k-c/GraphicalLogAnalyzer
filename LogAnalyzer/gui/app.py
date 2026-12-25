@@ -1,8 +1,10 @@
+import os
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from ..analyzer import LogAnalyzer
+from ..archiver import ARCHIVE_FOLDER, archive_session
 from ..database.db_manager import DBManager
 from ..excel_export import export_to_excel
 
@@ -107,6 +109,8 @@ class LogAnalyzerApp(tk.Tk):
         tools_frame = ttk.Frame(main_frame)
         tools_frame.pack(fill=tk.X, pady=(0, 10))
         ttk.Button(tools_frame, text="Экспорт в Excel", command=self._on_export).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(tools_frame, text="В архив", command=self._on_archive).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(tools_frame, text="Удалить поиск", command=self._on_delete).pack(side=tk.LEFT)
 
         self.paned = ttk.PanedWindow(main_frame, orient=tk.VERTICAL)
         self.paned.pack(fill=tk.BOTH, expand=True)
@@ -217,6 +221,21 @@ class LogAnalyzerApp(tk.Tk):
         results = self.db.fetch_results(session_id)
         self._fill_results(results, f"Загружена сессия #{session_id}: {len(results)} записей")
 
+    # номер поиска, который выбран в нижней таблице
+    def _get_selected_id(self):
+        sel = self.sessions_tree.selection()
+        if not sel:
+            messagebox.showwarning("Внимание", "Нажмите «Загрузить сессии» и выберите поиск в нижней таблице.")
+            return None
+        return int(self.sessions_tree.item(sel[0], "values")[0])
+
+    # очищаем таблицу находок и обновляем список поисков
+    def _refresh(self, message):
+        self._on_load_sessions()
+        self.results_tree.delete(*self.results_tree.get_children())
+        self.current_results = []
+        self.status.set(message)
+
     # кнопка «Экспорт в Excel»
     def _on_export(self):
         if not self.current_results:
@@ -234,6 +253,29 @@ class LogAnalyzerApp(tk.Tk):
             messagebox.showerror("Excel", "Не установлен openpyxl.\nВыполните команду: py -m pip install openpyxl")
         except OSError:
             messagebox.showerror("Excel", "Не удалось сохранить файл. Возможно, он открыт в Excel.")
+
+    # кнопка «В архив»: сохраняем поиск в zip и убираем из базы
+    def _on_archive(self):
+        session_id = self._get_selected_id()
+        if session_id is None:
+            return
+        try:
+            zip_path = archive_session(self.db.fetch_session(session_id), self.db.fetch_results(session_id))
+            self.db.delete_session(session_id)
+            self._refresh(f"Поиск #{session_id} сохранён в архив: {zip_path}")
+            messagebox.showinfo("Архив", f"Поиск сохранён в архив:\n{os.path.abspath(zip_path)}\n\nСейчас откроется папка.")
+            os.startfile(ARCHIVE_FOLDER)
+        except Exception as e:
+            messagebox.showerror("Архив", str(e))
+
+    # кнопка «Удалить поиск»
+    def _on_delete(self):
+        session_id = self._get_selected_id()
+        if session_id is None:
+            return
+        if messagebox.askyesno("Удаление", f"Удалить поиск #{session_id} без архива?"):
+            self.db.delete_session(session_id)
+            self._refresh(f"Поиск #{session_id} удалён")
 
 
 def run():

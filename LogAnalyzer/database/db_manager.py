@@ -72,3 +72,17 @@ class DBManager:
                 "SELECT id, search_text, path, created_at FROM analyses ORDER BY created_at DESC"
             )
             return [dict(row) for row in cur.fetchall()]
+
+    # достаём один поиск по его номеру
+    def fetch_session(self, analysis_id: int) -> dict:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "SELECT id, search_text, path, created_at FROM analyses WHERE id = ?",
+                (analysis_id,),
+            )
+            return dict(cur.fetchone())
+
+    # удаляем поиск, его находки удалятся сами (ON DELETE CASCADE)
+    def delete_session(self, analysis_id: int):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM analyses WHERE id = ?", (analysis_id,))
