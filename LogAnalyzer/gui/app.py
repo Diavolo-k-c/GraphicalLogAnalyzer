@@ -7,6 +7,7 @@ from ..analyzer import LogAnalyzer
 from ..archiver import ARCHIVE_FOLDER, archive_session
 from ..database.db_manager import DBManager
 from ..excel_export import export_to_excel
+from ..file_hash import get_files_hash
 
 # через сколько дней старый поиск уходит в архив и удаляется
 DAYS_KEEP = 30
@@ -180,11 +181,19 @@ class LogAnalyzerApp(tk.Tk):
     def _do_search(self, path: str, text: str):
         try:
             analyzer = LogAnalyzer(path, text)
-            results = analyzer.run()
-            message = f"Найдено: {len(results)}"
-            if results:
-                session_id = self.db.save_results(path, text, results)
-                message += f" | Сохранено в сессию #{session_id}"
+            files_hash = get_files_hash(analyzer.get_files())
+
+            # если файлы не менялись, берём готовый результат из базы
+            session_id = self.db.find_same_session(path, text, files_hash)
+            if session_id:
+                results = self.db.fetch_results(session_id)
+                message = f"Файлы не изменились, взято из базы: {len(results)} (сессия #{session_id})"
+            else:
+                results = analyzer.run()
+                message = f"Найдено: {len(results)}"
+                if results:
+                    session_id = self.db.save_results(path, text, results, files_hash)
+                    message += f" | Сохранено в сессию #{session_id}"
 
             self.after(0, self._fill_results, results, message)
         except Exception as e:

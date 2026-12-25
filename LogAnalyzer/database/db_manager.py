@@ -20,7 +20,8 @@ class DBManager:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     path TEXT NOT NULL,
                     search_text TEXT NOT NULL,
-                    created_at TEXT
+                    created_at TEXT,
+                    files_hash TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS results (
@@ -34,6 +35,11 @@ class DBManager:
                 );
             """)
 
+            # если база старая и в ней нет столбца files_hash, добавляем его
+            columns = [row["name"] for row in conn.execute("PRAGMA table_info(analyses)")]
+            if "files_hash" not in columns:
+                conn.execute("ALTER TABLE analyses ADD COLUMN files_hash TEXT")
+
     def ping(self) -> bool:
         try:
             with self._connect() as conn:
@@ -42,11 +48,11 @@ class DBManager:
         except Exception:
             return False
 
-    def save_results(self, path: str, search_text: str, results: list) -> int:
+    def save_results(self, path: str, search_text: str, results: list, files_hash: str = "") -> int:
         with self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO analyses (path, search_text, created_at) VALUES (?, ?, ?)",
-                (path, search_text, datetime.now().isoformat(sep=" ", timespec="seconds")),
+                "INSERT INTO analyses (path, search_text, created_at, files_hash) VALUES (?, ?, ?, ?)",
+                (path, search_text, datetime.now().isoformat(sep=" ", timespec="seconds"), files_hash),
             )
             analysis_id = cur.lastrowid
 
@@ -81,6 +87,18 @@ class DBManager:
                 (analysis_id,),
             )
             return dict(cur.fetchone())
+
+    # ищем такой же поиск по тем же файлам, возвращаем его номер или None
+    def find_same_session(self, path: str, search_text: str, files_hash: str):
+        with self._connect() as conn:
+            cur = conn.execute(
+                "SELECT id FROM analyses WHERE path = ? AND search_text = ? AND files_hash = ?",
+                (path, search_text, files_hash),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            return row["id"]
 
     # удаляем поиск, его находки удалятся сами (ON DELETE CASCADE)
     def delete_session(self, analysis_id: int):

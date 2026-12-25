@@ -53,7 +53,8 @@ class LogAnalyzer:
                 })
         return results
 
-    def run(self) -> list:
+    # собираем список файлов, в которых будем искать
+    def get_files(self) -> list:
         if not os.path.exists(self.path):
             raise FileNotFoundError("Не удалось перейти по указанному пути")
 
@@ -64,9 +65,11 @@ class LogAnalyzer:
             for root, _, filenames in os.walk(self.path):
                 for name in filenames:
                     files_path.append(os.path.join(root, name))
+        return files_path
 
+    def run(self) -> list:
         final_results = []
-        for file in files_path:
+        for file in self.get_files():
             content = self.read_file(file)
             if not content:
                 continue
